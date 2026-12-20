@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MyMoney">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>MyMoney</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #fff; --ink: #1c2321; --muted: #6b7671;
+    --line: #e3e7e4; --accent: #0f766e; --accent-soft: #e6f3f1; --danger: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111614; --card: #1a201e; --ink: #e8ecea; --muted: #94a09b;
+      --line: #2a322f; --accent: #2bb3a3; --accent-soft: #1d2f2c; --danger: #f97066; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 16px; }
+  h1 { font-size: 20px; margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select, button { font: inherit; color: inherit; }
+  input, select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .amount { font-size: 28px; font-weight: 600; padding: 12px; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  .row > * { flex: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .primary { width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+  .ghost { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+  .month { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .month strong { font-size: 16px; }
+  .total { font-size: 32px; font-weight: 700; margin: 8px 0 12px; }
+  .bar { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 10px; font-size: 14px; margin-top: 8px; }
+  .bar .track { height: 8px; background: var(--accent-soft); border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--accent); }
+  .day { font-size: 13px; color: var(--muted); margin: 14px 0 4px; display: flex; justify-content: space-between; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .item:first-of-type { border-top: 0; }
+  .item .what { flex: 1; min-width: 0; }
+  .item .cat { font-size: 13px; color: var(--muted); }
+  .item .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .amt { font-weight: 600; white-space: nowrap; }
+  .del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; padding: 4px 6px; }
+  .del:hover { color: var(--danger); }
+  .empty { color: var(--muted); text-align: center; padding: 20px 0; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MyMoney</h1>
+    <select id="currency" aria-label="Currency" style="width:auto">
+      <option value="INR">₹ INR</option><option value="USD">$ USD</option>
+      <option value="EUR">€ EUR</option><option value="GBP">£ GBP</option>
+    </select>
+  </header>
+
+  <form class="card" id="addForm" autocomplete="off">
+    <label for="amount">Amount</label>
+    <input id="amount" class="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0" required autofocus>
+    <div class="chips" id="cats" role="group" aria-label="Category"></div>
+    <div class="row">
+      <div><label for="note">Note</label><input id="note" placeholder="Optional"></div>
+      <div><label for="date">Date</label><input id="date" type="date" required></div>
+    </div>
+    <button class="primary" type="submit">Add expense</button>
+  </form>
+
+  <section class="card">
+    <div class="month">
+      <button class="ghost" id="prev" aria-label="Previous month">‹</button>
+      <strong id="monthLabel"></strong>
+      <button class="ghost" id="next" aria-label="Next month">›</button>
+    </div>
+    <div class="total" id="total"></div>
+    <div id="breakdown"></div>
+  </section>
+
+  <section class="card">
+    <div id="list"></div>
+  </section>
+
+  <section class="card">
+    <div class="tools">
+      <button class="ghost" id="exportCsv">Export CSV</button>
+      <button class="ghost" id="backup">Download backup</button>
+      <button class="ghost" id="restoreBtn">Restore backup</button>
+      <input type="file" id="restore" accept="application/json" hidden>
+    </div>
+    <p class="hint">Your expenses are saved only in this browser on this device. Download a backup now and then so you don't lose them.</p>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Bills", "Rent", "Health", "Fun", "Other"];
+const KEY = "mymoney.expenses.v1";
+const CUR_KEY = "mymoney.currency";
+const $ = (id) => document.getElementById(id);
+
+let expenses = load();
+let category = CATEGORIES[0];
+let viewMonth = new Date(); viewMonth.setDate(1);
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(expenses)); }
+
+function today() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function money(n) {
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: $("currency").value,
+    maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+}
+function monthKey(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+function renderCats() {
+  const box = $("cats"); box.replaceChildren();
+  for (const c of CATEGORIES) {
+    const b = el("button", { type: "button", className: "chip", textContent: c });
+    b.setAttribute("aria-pressed", c === category);
+    b.addEventListener("click", () => { category = c; renderCats(); });
+    box.append(b);
+  }
+}
+
+function render() {
+  const mk = monthKey(viewMonth);
+  $("monthLabel").textContent = viewMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const items = expenses.filter(e => e.date.startsWith(mk))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+  const sum = items.reduce((s, e) => s + e.amount, 0);
+  $("total").textContent = money(sum);
+
+  const byCat = {};
+  for (const e of items) byCat[e.category] = (byCat[e.category] || 0) + e.amount;
+  const bd = $("breakdown"); bd.replaceChildren();
+  Object.entries(byCat).sort((a, b) => b[1] - a[1]).forEach(([c, v]) => {
+    const fill = el("div", { className: "fill" }); fill.style.width = (v / sum * 100) + "%";
+    bd.append(el("div", { className: "bar" },
+      el("span", { textContent: c }), el("div", { className: "track" }, fill), el("span", { textContent: money(v) })));
+  });
+
+  const list = $("list"); list.replaceChildren();
+  if (!items.length) { list.append(el("div", { className: "empty", textContent: "No expenses this month yet." })); return; }
+  let lastDay = null;
+  for (const e of items) {
+    if (e.date !== lastDay) {
+      lastDay = e.date;
+      const dayTotal = items.filter(x => x.date === e.date).reduce((s, x) => s + x.amount, 0);
+      const label = new Date(e.date + "T00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+      list.append(el("div", { className: "day" }, el("span", { textContent: label }), el("span", { textContent: money(dayTotal) })));
+    }
+    const del = el("button", { className: "del", textContent: "×", title: "Delete" });
+    del.setAttribute("aria-label", "Delete expense");
+    del.addEventListener("click", () => {
+      expenses = expenses.filter(x => x.id !== e.id); save(); render();
+      toast("Deleted");
+    });
+    list.append(el("div", { className: "item" },
+      el("div", { className: "what" },
+        el("div", { className: "note", textContent: e.note || e.category }),
+        el("div", { className: "cat", textContent: e.category })),
+      el("div", { className: "amt", textContent: money(e.amount) }), del));
+  }
+}
+
+$("addForm").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const amount = parseFloat($("amount").value);
+  if (!(amount > 0)) return;
+  const date = $("date").value || today();
+  expenses.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+    amount: Math.round(amount * 100) / 100, category, note: $("note").value.trim(), date, created: Date.now() });
+  save();
+  viewMonth = new Date(date + "T00:00"); viewMonth.setDate(1);
+  $("amount").value = ""; $("note").value = ""; $("amount").focus();
+  render(); toast("Added " + money(amount));
+});
+
+$("prev").addEventListener("click", () => { viewMonth.setMonth(viewMonth.getMonth() - 1); render(); });
+$("next").addEventListener("click", () => { viewMonth.setMonth(viewMonth.getMonth() + 1); render(); });
+$("currency").addEventListener("change", () => { localStorage.setItem(CUR_KEY, $("currency").value); render(); });
+
+function download(name, text, type) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+$("exportCsv").addEventListener("click", () => {
+  const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+  const rows = [["Date", "Category", "Note", "Amount"]].concat(
+    [...expenses].sort((a, b) => a.date.localeCompare(b.date)).map(e => [e.date, e.category, e.note, e.amount]));
+  download("mymoney-" + today() + ".csv", rows.map(r => r.map(q).join(",")).join("\n"), "text/csv");
+});
+$("backup").addEventListener("click", () => {
+  download("mymoney-backup-" + today() + ".json", JSON.stringify(expenses, null, 2), "application/json");
+});
+$("restoreBtn").addEventListener("click", () => $("restore").click());
+$("restore").addEventListener("change", async () => {
+  const f = $("restore").files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data)) throw 0;
+    const ids = new Set(expenses.map(e => e.id));
+    let added = 0;
+    for (const e of data) {
+      if (e && e.id && !ids.has(e.id) && typeof e.amount === "number" && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) {
+        expenses.push({ id: String(e.id), amount: e.amount, category: String(e.category || "Other"),
+          note: String(e.note || ""), date: e.date, created: Number(e.created) || Date.now() });
+        added++;
+      }
+    }
+    save(); render(); toast("Restored " + added + " expenses");
+  } catch { toast("That file isn't a MyMoney backup"); }
+  $("restore").value = "";
+});
+
+$("currency").value = localStorage.getItem(CUR_KEY) || "INR";
+$("date").value = today();
+renderCats();
+render();
+</script>
+</body>
+</html>
