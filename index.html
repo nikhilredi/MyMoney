@@ -14,10 +14,12 @@
   :root {
     --bg: #f6f7f5; --card: #fff; --ink: #1c2321; --muted: #6b7671;
     --line: #e3e7e4; --accent: #0f766e; --accent-soft: #e6f3f1; --danger: #b42318;
+    --warn: #c2410c; --warn-soft: #fff1e6; --warn-ink: #9a3412;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #111614; --card: #1a201e; --ink: #e8ecea; --muted: #94a09b;
-      --line: #2a322f; --accent: #2bb3a3; --accent-soft: #1d2f2c; --danger: #f97066; }
+      --line: #2a322f; --accent: #2bb3a3; --accent-soft: #1d2f2c; --danger: #f97066;
+      --warn: #fb923c; --warn-soft: #3a2416; --warn-ink: #fdba74; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -59,6 +61,12 @@
   .empty { color: var(--muted); text-align: center; padding: 20px 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
   .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 15px; color: var(--ink); cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--warn); }
+  .saved { background: var(--warn-soft); color: var(--warn-ink); border-radius: 10px; padding: 10px 12px; margin: -4px 0 12px; font-size: 14px; }
+  .saved strong { font-size: 16px; }
+  .tag { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 1px 8px; font-size: 12px; color: var(--muted); cursor: pointer; margin-left: 6px; }
+  .tag.on { background: var(--warn-soft); border-color: transparent; color: var(--warn-ink); }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
     padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
@@ -82,6 +90,7 @@
       <div><label for="note">Note</label><input id="note" placeholder="Optional"></div>
       <div><label for="date">Date</label><input id="date" type="date" required></div>
     </div>
+    <label class="check"><input type="checkbox" id="avoidable"> Could be avoided</label>
     <button class="primary" type="submit">Add expense</button>
   </form>
 
@@ -92,6 +101,7 @@
       <button class="ghost" id="next" aria-label="Next month">›</button>
     </div>
     <div class="total" id="total"></div>
+    <div class="saved" id="saved" hidden></div>
     <div id="breakdown"></div>
   </section>
 
@@ -202,6 +212,13 @@ function renderCats() {
   }
 }
 
+function avoidTag(e) {
+  const t = el("button", { type: "button", className: "tag" + (e.avoidable ? " on" : ""),
+    textContent: e.avoidable ? "Avoidable" : "Avoidable?", title: "Tap to switch avoidable on or off" });
+  t.addEventListener("click", () => { e.avoidable = !e.avoidable; save(); render(); });
+  return t;
+}
+
 function render() {
   const mk = monthKey(viewMonth);
   $("monthLabel").textContent = viewMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -209,6 +226,12 @@ function render() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
   const sum = items.reduce((s, e) => s + e.amount, 0);
   $("total").textContent = money(sum);
+  const avoid = items.filter(e => e.avoidable);
+  const avoidSum = avoid.reduce((s, e) => s + e.amount, 0);
+  $("saved").hidden = !avoid.length;
+  $("saved").replaceChildren("Could have saved ", el("strong", { textContent: money(avoidSum) }),
+    " on " + avoid.length + (avoid.length === 1 ? " avoidable expense" : " avoidable expenses") +
+    " (" + Math.round(avoidSum / sum * 100) + "% of spending)");
 
   const byCat = {};
   for (const e of items) byCat[e.category] = (byCat[e.category] || 0) + e.amount;
@@ -238,7 +261,7 @@ function render() {
     list.append(el("div", { className: "item" },
       el("div", { className: "what" },
         el("div", { className: "note", textContent: e.note || e.category }),
-        el("div", { className: "cat", textContent: e.category })),
+        el("div", { className: "cat" }, e.category, avoidTag(e))),
       el("div", { className: "amt", textContent: money(e.amount) }), del));
   }
 }
@@ -249,10 +272,10 @@ $("addForm").addEventListener("submit", (ev) => {
   if (!(amount > 0)) return;
   const date = $("date").value || today();
   expenses.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-    amount: Math.round(amount * 100) / 100, category, note: $("note").value.trim(), date, created: Date.now() });
+    amount: Math.round(amount * 100) / 100, category, note: $("note").value.trim(), date, created: Date.now(), avoidable: $("avoidable").checked });
   save();
   viewMonth = new Date(date + "T00:00"); viewMonth.setDate(1);
-  $("amount").value = ""; $("note").value = ""; $("amount").focus();
+  $("amount").value = ""; $("note").value = ""; $("avoidable").checked = false; $("amount").focus();
   render(); toast("Added " + money(amount));
 });
 
@@ -266,8 +289,8 @@ function download(name, text, type) {
 }
 $("exportCsv").addEventListener("click", () => {
   const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
-  const rows = [["Date", "Category", "Note", "Amount"]].concat(
-    [...expenses].sort((a, b) => a.date.localeCompare(b.date)).map(e => [e.date, e.category, e.note, e.amount]));
+  const rows = [["Date", "Category", "Note", "Amount", "Avoidable"]].concat(
+    [...expenses].sort((a, b) => a.date.localeCompare(b.date)).map(e => [e.date, e.category, e.note, e.amount, e.avoidable ? "Yes" : "No"]));
   download("mymoney-" + today() + ".csv", rows.map(r => r.map(q).join(",")).join("\n"), "text/csv");
 });
 $("backup").addEventListener("click", () => {
@@ -284,7 +307,7 @@ $("restore").addEventListener("change", async () => {
     for (const e of data) {
       if (e && e.id && !ids.has(e.id) && typeof e.amount === "number" && /^\d{4}-\d{2}-\d{2}$/.test(e.date)) {
         expenses.push({ id: String(e.id), amount: e.amount, category: String(e.category || "Other"),
-          note: String(e.note || ""), date: e.date, created: Number(e.created) || Date.now() });
+          note: String(e.note || ""), date: e.date, created: Number(e.created) || Date.now(), avoidable: e.avoidable === true });
         added++;
       }
     }
