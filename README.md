@@ -4,7 +4,7 @@ A simple expense tracker that runs entirely on GitHub Pages.
 
 **Open it:** https://nikhilredi.github.io/MyMoney/
 
-- Type an amount, tap a category, press **Add expense**.
+- Type an amount, tap a category, press **Add expense**. Tap **+ New** to add your own category; it stays for next time.
 - See the month's total and a breakdown by category. Use ‹ › to move between months.
 - Expenses are saved in your browser (localStorage) on that device. Nothing is sent anywhere.
 - Use **Download backup** / **Restore backup** to keep a copy or move to another device, and **Export CSV** to open in Excel or Sheets.

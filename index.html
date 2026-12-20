@@ -36,6 +36,8 @@
   .row > * { flex: 1; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .chip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
+  .chip.add { border-style: dashed; color: var(--muted); }
+  .chip.newcat { width: 150px; outline: 2px solid var(--accent); }
   .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .primary { width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
   .ghost { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px; cursor: pointer; font-size: 14px; }
@@ -110,13 +112,39 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Bills", "Rent", "Health", "Fun", "Other"];
+const DEFAULT_CATEGORIES = ["Food", "Groceries", "Transport", "Shopping", "Bills", "Rent", "Health", "Fun", "Other"];
 const KEY = "mymoney.expenses.v1";
 const CUR_KEY = "mymoney.currency";
+const CAT_KEY = "mymoney.categories.v1";
 const $ = (id) => document.getElementById(id);
 
 let expenses = load();
-let category = CATEGORIES[0];
+let customCats = loadCats();
+let category = DEFAULT_CATEGORIES[0];
+let addingCat = false;
+
+function loadCats() {
+  try { return JSON.parse(localStorage.getItem(CAT_KEY)) || []; } catch { return []; }
+}
+function allCats() {
+  const seen = new Set(), out = [];
+  // Defaults, then ones you added, then any found in your expenses (e.g. from a restored backup).
+  for (const c of [...DEFAULT_CATEGORIES, ...customCats, ...expenses.map(e => e.category)]) {
+    const k = c.toLowerCase();
+    if (c && !seen.has(k)) { seen.add(k); out.push(c); }
+  }
+  return out;
+}
+function addCategory(name) {
+  name = name.trim().replace(/\s+/g, " ").slice(0, 30);
+  if (!name) return;
+  const existing = allCats().find(c => c.toLowerCase() === name.toLowerCase());
+  if (existing) { category = existing; return; }
+  customCats.push(name);
+  localStorage.setItem(CAT_KEY, JSON.stringify(customCats));
+  category = name;
+  toast("Added category " + name);
+}
 let viewMonth = new Date(); viewMonth.setDate(1);
 
 function load() {
@@ -145,11 +173,32 @@ function toast(msg) {
 
 function renderCats() {
   const box = $("cats"); box.replaceChildren();
-  for (const c of CATEGORIES) {
+  for (const c of allCats()) {
     const b = el("button", { type: "button", className: "chip", textContent: c });
     b.setAttribute("aria-pressed", c === category);
     b.addEventListener("click", () => { category = c; renderCats(); });
     box.append(b);
+  }
+  if (addingCat) {
+    const inp = el("input", { className: "chip newcat", placeholder: "New category", maxLength: 30 });
+    inp.setAttribute("aria-label", "New category name");
+    const done = (keep) => {
+      if (!addingCat) return;
+      addingCat = false;
+      if (keep) addCategory(inp.value);
+      renderCats();
+    };
+    inp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); done(true); }
+      if (ev.key === "Escape") done(false);
+    });
+    inp.addEventListener("blur", () => done(true));
+    box.append(inp);
+    inp.focus();
+  } else {
+    const add = el("button", { type: "button", className: "chip add", textContent: "+ New" });
+    add.addEventListener("click", () => { addingCat = true; renderCats(); });
+    box.append(add);
   }
 }
 
@@ -239,7 +288,7 @@ $("restore").addEventListener("change", async () => {
         added++;
       }
     }
-    save(); render(); toast("Restored " + added + " expenses");
+    save(); renderCats(); render(); toast("Restored " + added + " expenses");
   } catch { toast("That file isn't a MyMoney backup"); }
   $("restore").value = "";
 });
